@@ -1,0 +1,343 @@
+spec_version: "1.0.0"
+module_name: "task-index-manager"
+description: "Automated OpenClaw skills index management system. Scans, parses, and regenerates all skill index files including markdown catalogs, JSON indices, and category-organized symbolic links."
+author: "Galatea"
+version: "1.0.0"
+openclaw_version: ">=2026.2.0"
+keywords: ["skills", "index", "management", "automation", "catalog"]
+
+interfaces:
+  - name: "SkillScanner"
+    type: "class"
+    description: "Scans workspace/skills/ directory to discover all skills"
+    
+    methods:
+      - name: "scan"
+        signature: "(options?: ScanOptions) -> SkillScanResult"
+        description: "Scan skills directory and return list of discovered skills"
+        contract:
+          preconditions:
+            - "workspace/skills/ directory exists"
+          postconditions:
+            - "Returns array of skill paths"
+            - "Only includes directories with SKILL.md or README.md"
+        test_cases:
+          - id: "SCAN-001"
+            name: "Scan with default options"
+            input: {}
+            expected:
+              skills_count: ">= 1"
+              all_have_metadata: true
+          - id: "SCAN-002"
+            name: "Scan with specific path"
+            input:
+              path: "/root/.openclaw/workspace/skills"
+            expected:
+              path_matches: true
+
+      - name: "getSkillMetadataPath"
+        signature: "(skillPath: string) -> string | null"
+        description: "Find metadata file (SKILL.md or README.md) for a skill"
+        contract:
+          preconditions:
+            - "skillPath is valid directory"
+          postconditions:
+            - "Returns path to metadata file or null if not found"
+        test_cases:
+          - id: "SCAN-003"
+            name: "Find SKILL.md"
+            input:
+              skillPath: "skills/skill-security-auditor"
+            expected:
+              ends_with: "SKILL.md"
+          - id: "SCAN-004"
+            name: "Fallback to README.md"
+            input:
+              skillPath: "skills/tdd-sdd-skill"
+            expected:
+              ends_with: "README.md"
+
+  - name: "SkillParser"
+    type: "class"
+    description: "Parses skill metadata from YAML frontmatter"
+    
+    methods:
+      - name: "parse"
+        signature: "(metadataPath: string) -> SkillMetadata"
+        description: "Parse SKILL.md and extract metadata"
+        contract:
+          preconditions:
+            - "metadataPath exists and is readable"
+          postconditions:
+            - "Returns structured metadata object"
+            - "Missing fields have default values"
+        test_cases:
+          - id: "PARSE-001"
+            name: "Parse complete metadata"
+            input:
+              path: "skills/skill-security-auditor/SKILL.md"
+            expected:
+              name: "skill-security-auditor"
+              version: "2.0.0"
+              has_description: true
+          - id: "PARSE-002"
+            name: "Parse minimal metadata"
+            input:
+              path: "skills/clawddocs/SKILL.md"
+            expected:
+              name_present: true
+              description_present: true
+
+      - name: "extractFrontmatter"
+        signature: "(content: string) -> string"
+        description: "Extract YAML frontmatter from markdown content"
+        contract:
+          preconditions:
+            - "content is valid markdown"
+          postconditions:
+            - "Returns text between --- markers or empty string"
+        test_cases:
+          - id: "PARSE-003"
+            name: "Extract valid frontmatter"
+            input:
+              content: "---\nname: test\n---\n# Content"
+            expected:
+              equals: "name: test"
+          - id: "PARSE-004"
+            name: "Handle no frontmatter"
+            input:
+              content: "# Just content"
+            expected:
+              equals: ""
+
+      - name: "detectCategory"
+        signature: "(metadata: SkillMetadata) -> string"
+        description: "Auto-detect skill category based on metadata"
+        contract:
+          preconditions:
+            - "metadata has name, description, or keywords"
+          postconditions:
+            - "Returns one of: core, memory, notion, task_workflow, document, security, publishing"
+        test_cases:
+          - id: "CAT-001"
+            name: "Detect security category"
+            input:
+              keywords: ["security", "audit"]
+            expected:
+              equals: "06_security"
+          - id: "CAT-002"
+            name: "Detect memory category"
+            input:
+              name: "elite-longterm-memory"
+            expected:
+              equals: "02_memory"
+          - id: "CAT-003"
+            name: "Default to core"
+            input:
+              name: "unknown-skill"
+              keywords: []
+            expected:
+              equals: "01_core"
+
+  - name: "IndexGenerator"
+    type: "class"
+    description: "Generates index files from parsed skill metadata"
+    
+    methods:
+      - name: "generateSkillsIndex"
+        signature: "(skills: SkillMetadata[], outputPath: string) -> void"
+        description: "Generate SKILLS_INDEX.md file"
+        contract:
+          preconditions:
+            - "skills is non-empty array"
+            - "outputPath is writable directory"
+          postconditions:
+            - "SKILLS_INDEX.md created/updated"
+            - "Contains all skills organized by category"
+        test_cases:
+          - id: "GEN-001"
+            name: "Generate complete index"
+            input:
+              skills_count: 15
+            expected:
+              file_exists: true
+              has_categories: true
+              has_quick_commands: true
+
+      - name: "generateQuickReference"
+        signature: "(skills: SkillMetadata[], outputPath: string) -> void"
+        description: "Generate QUICK_REFERENCE.md file"
+        contract:
+          preconditions:
+            - "skills is non-empty array"
+          postconditions:
+            - "QUICK_REFERENCE.md created/updated"
+            - "Contains concise skill summaries"
+
+      - name: "generateSkillsJson"
+        signature: "(skills: SkillMetadata[], outputPath: string) -> void"
+        description: "Generate skills.json file"
+        contract:
+          preconditions:
+            - "skills is non-empty array"
+          postconditions:
+            - "skills.json created/updated"
+            - "Valid JSON format"
+            - "Contains metadata and quick_commands"
+
+  - name: "CategoryManager"
+    type: "class"
+    description: "Manages by_category/ directory with symbolic links"
+    
+    methods:
+      - name: "createCategoryStructure"
+        signature: "(basePath: string, categories: string[]) -> void"
+        description: "Create category directories"
+        contract:
+          postconditions:
+            - "All category directories exist"
+
+      - name: "createSymlink"
+        signature: "(skillPath: string, category: string, basePath: string) -> boolean"
+        description: "Create symbolic link for skill in category directory"
+        contract:
+          postconditions:
+            - "Symlink created pointing to skillPath"
+            - "Returns true on success"
+        test_cases:
+          - id: "LINK-001"
+            name: "Create valid symlink"
+            input:
+              skillPath: "../../../skills/test-skill"
+              category: "01_core"
+            expected:
+              success: true
+              link_exists: true
+
+      - name: "validateSymlinks"
+        signature: "(basePath: string) -> ValidationResult"
+        description: "Check all symlinks are valid"
+        contract:
+          postconditions:
+            - "Returns list of valid and broken links"
+
+      - name: "cleanOrphanedLinks"
+        signature: "(basePath: string, validSkills: string[]) -> number"
+        description: "Remove symlinks pointing to non-existent skills"
+        contract:
+          postconditions:
+            - "Returns count of removed links"
+
+scenarios:
+  - id: "E2E-001"
+    name: "Full index regeneration"
+    given:
+      - condition: "Skills directory has 15 skills"
+      - condition: "Index directory exists"
+    when:
+      - action: "Run 'skill-index-manager update'"
+    then:
+      - expectation: "SKILLS_INDEX.md generated with all skills"
+      - expectation: "QUICK_REFERENCE.md generated"
+      - expectation: "skills.json generated"
+      - expectation: "All 7 category directories have correct symlinks"
+
+  - id: "E2E-002"
+    name: "Incremental update"
+    given:
+      - condition: "Index exists from previous run"
+      - condition: "One new skill added"
+    when:
+      - action: "Run 'skill-index-manager update'"
+    then:
+      - expectation: "New skill appears in all index files"
+      - expectation: "Existing skills unchanged"
+      - expectation: "Symlink created for new skill"
+
+  - id: "E2E-003"
+    name: "Validate existing index"
+    given:
+      - condition: "Index files exist"
+    when:
+      - action: "Run 'skill-index-manager validate'"
+    then:
+      - expectation: "All symlinks validated"
+      - expectation: "Report any broken links"
+      - expectation: "Report any missing skills"
+
+acceptance_criteria:
+  functional:
+    - "All 15 existing skills parse correctly"
+    - "Generated SKILLS_INDEX.md matches manual version structure"
+    - "All 7 category directories created with correct symlinks"
+    - "skills.json is valid JSON and parseable"
+    - "CLI all commands work without errors"
+  quality:
+    - "Unit test coverage >= 80%"
+    - "All tests pass (unit + integration + acceptance)"
+    - "Code follows existing skill patterns"
+    - "README.md documents all CLI commands"
+  performance:
+    - "Scan completes in < 5 seconds for 15 skills"
+    - "Index generation completes in < 3 seconds"
+
+cli:
+  commands:
+    - name: "scan"
+      description: "Scan skills directory and show statistics"
+      usage: "skill-index-manager scan [--path <dir>]"
+      example: "skill-index-manager scan"
+      
+    - name: "update"
+      description: "Regenerate all index files"
+      usage: "skill-index-manager update [--output <dir>]"
+      example: "skill-index-manager update --output 03_system/skills_index"
+      
+    - name: "list"
+      description: "List all skills with metadata"
+      usage: "skill-index-manager list [--format json|table]"
+      example: "skill-index-manager list --format table"
+      
+    - name: "search"
+      description: "Search skills by keyword"
+      usage: "skill-index-manager search <keyword>"
+      example: "skill-index-manager search memory"
+      
+    - name: "validate"
+      description: "Validate index integrity"
+      usage: "skill-index-manager validate"
+      example: "skill-index-manager validate"
+      
+    - name: "init"
+      description: "Initialize skills_index directory structure"
+      usage: "skill-index-manager init [--path <dir>]"
+      example: "skill-index-manager init --path 03_system/skills_index"
+
+configuration:
+  file: "config.json"
+  defaults:
+    skillsPath: "/root/.openclaw/workspace/skills"
+    outputPath: "/root/.openclaw/workspace/03_system/skills_index"
+    categories:
+      - "01_core"
+      - "02_memory"
+      - "03_notion"
+      - "04_task_workflow"
+      - "05_document"
+      - "06_security"
+      - "07_publishing"
+    categoryRules:
+      memory:
+        keywords: ["memory", "cache", "checkpoint"]
+      notion:
+        keywords: ["notion"]
+      task_workflow:
+        keywords: ["task", "workflow", "tdd", "sdd"]
+      document:
+        keywords: ["pdf", "ocr", "document", "markdown"]
+      security:
+        keywords: ["security", "audit", "scan"]
+      publishing:
+        keywords: ["publish", "clawhub", "archive"]
+      core:
+        default: true

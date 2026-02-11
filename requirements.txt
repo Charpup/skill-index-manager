@@ -1,0 +1,7 @@
+# Add your skill's dependencies here
+# pytest is required for TDD+SDD workflow
+pytest>=7.0.0
+pytest-asyncio>=0.21.0
+
+# Add other dependencies
+# example-package>=1.0.0

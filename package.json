@@ -1,0 +1,37 @@
+{
+  "name": "skill-index-manager",
+  "version": "1.0.0",
+  "description": "Automated OpenClaw skills index management system",
+  "main": "lib/index.js",
+  "bin": {
+    "skill-index-manager": "bin/skill-index-manager.js"
+  },
+  "scripts": {
+    "test": "jest",
+    "test:unit": "jest tests/unit",
+    "test:integration": "jest tests/integration",
+    "test:coverage": "jest --coverage"
+  },
+  "keywords": [
+    "openclaw",
+    "skills",
+    "index",
+    "management",
+    "automation"
+  ],
+  "author": "Galatea",
+  "license": "MIT",
+  "dependencies": {
+    "chalk": "^4.1.2",
+    "commander": "^9.4.1",
+    "glob": "^8.1.0",
+    "handlebars": "^4.7.7",
+    "js-yaml": "^4.1.0"
+  },
+  "devDependencies": {
+    "jest": "^29.5.0"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}
